@@ -1,0 +1,87 @@
+// Fairshare - Prisma Schema
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "linux-musl-arm64-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String          @id @default(uuid())
+  name           String
+  email          String          @unique
+  password       String?         // nullable — Google-only accounts have no password
+  googleId       String?         @unique
+  avatarUrl      String?
+  emailVerified  Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+  groups         GroupMember[]
+  paidExpenses   Expense[]       @relation("PaidBy")
+  expenseSplits  ExpenseSplit[]
+  settledFrom    Settlement[]    @relation("SettledFrom")
+  settledTo      Settlement[]    @relation("SettledTo")
+}
+
+model Group {
+  id          String        @id @default(uuid())
+  name        String
+  emoji       String        @default("💰")
+  createdAt   DateTime      @default(now())
+  members     GroupMember[]
+  expenses    Expense[]
+  settlements Settlement[]
+}
+
+model GroupMember {
+  userId    String
+  groupId   String
+  joinedAt  DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group     Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([userId, groupId])
+}
+
+model Expense {
+  id          String         @id @default(uuid())
+  groupId     String
+  description String
+  amount      Float
+  currency    String         @default("USD")
+  category    String         @default("general")
+  paidById    String
+  date        DateTime       @default(now())
+  splitType   String         @default("equal") // equal | exact | percentage | shares
+  attachment  String?
+  createdAt   DateTime       @default(now())
+  group       Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  paidBy      User           @relation("PaidBy", fields: [paidById], references: [id])
+  splits      ExpenseSplit[]
+}
+
+model ExpenseSplit {
+  id        String   @id @default(uuid())
+  expenseId String
+  userId    String
+  amount    Float
+  expense   Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Settlement {
+  id         String    @id @default(uuid())
+  fromUserId String
+  toUserId   String
+  amount     Float
+  groupId    String
+  settled    Boolean   @default(false)
+  settledAt  DateTime?
+  createdAt  DateTime  @default(now())
+  fromUser   User      @relation("SettledFrom", fields: [fromUserId], references: [id])
+  toUser     User      @relation("SettledTo", fields: [toUserId], references: [id])
+  group      Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+}
